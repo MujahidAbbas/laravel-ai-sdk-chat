@@ -7,6 +7,7 @@ use App\Livewire\Chat;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -68,10 +69,9 @@ class ChatTest extends TestCase
         $user = User::factory()->create();
 
         Livewire::actingAs($user)
-            ->test(Chat::class)
+            ->test(Chat::class, ['conversationId' => 'some-id'])
             ->set('message', 'hello')
             ->set('messages', [['role' => 'user', 'content' => 'hello']])
-            ->set('conversationId', 'some-id')
             ->call('newConversation')
             ->assertSet('message', '')
             ->assertSet('messages', [])
@@ -84,7 +84,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-1',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'Test Conversation',
             'created_at' => now(),
             'updated_at' => now(),
@@ -101,7 +102,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-1',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'Test Conversation',
             'created_at' => now(),
             'updated_at' => now(),
@@ -110,13 +112,14 @@ class ChatTest extends TestCase
         DB::table('agent_conversation_messages')->insert([
             'id' => 'msg-1',
             'conversation_id' => 'conv-1',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'agent' => 'chat',
             'role' => 'user',
             'content' => 'Hello there',
             'attachments' => '[]',
-            'tool_calls' => '[]',
-            'tool_results' => '[]',
+            'steps' => '[]',
+            'status' => 'completed',
             'usage' => '{}',
             'meta' => '{}',
             'created_at' => now(),
@@ -126,13 +129,14 @@ class ChatTest extends TestCase
         DB::table('agent_conversation_messages')->insert([
             'id' => 'msg-2',
             'conversation_id' => 'conv-1',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'agent' => 'chat',
             'role' => 'assistant',
             'content' => 'Hi! How can I help?',
             'attachments' => '[]',
-            'tool_calls' => '[]',
-            'tool_results' => '[]',
+            'steps' => '[]',
+            'status' => 'completed',
             'usage' => '{}',
             'meta' => '{}',
             'created_at' => now(),
@@ -154,7 +158,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-other',
-            'user_id' => $otherUser->id,
+            'participant_type' => User::class,
+            'participant_id' => $otherUser->id,
             'title' => 'Secret Conversation',
             'created_at' => now(),
             'updated_at' => now(),
@@ -235,15 +240,15 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-title-test',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'My Chat Title',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
         $component = Livewire::actingAs($user)
-            ->test(Chat::class)
-            ->set('conversationId', 'conv-title-test');
+            ->test(Chat::class, ['conversationId' => 'conv-title-test']);
 
         $this->assertSame('My Chat Title', $component->instance()->getCurrentConversationTitle());
     }
@@ -253,8 +258,7 @@ class ChatTest extends TestCase
         $user = User::factory()->create();
 
         $component = Livewire::actingAs($user)
-            ->test(Chat::class)
-            ->set('conversationId', 'nonexistent-id');
+            ->test(Chat::class, ['conversationId' => 'nonexistent-id']);
 
         $this->assertSame('Chat', $component->instance()->getCurrentConversationTitle());
     }
@@ -265,7 +269,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-today',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'Today Conversation',
             'created_at' => now(),
             'updated_at' => now(),
@@ -287,7 +292,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-yesterday',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'Yesterday Conversation',
             'created_at' => now()->subDay(),
             'updated_at' => now()->subDay(),
@@ -308,7 +314,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-old',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'Old Conversation',
             'created_at' => now()->subDays(60),
             'updated_at' => now()->subDays(60),
@@ -383,7 +390,8 @@ class ChatTest extends TestCase
 
         DB::table('agent_conversations')->insert([
             'id' => 'conv-group-header',
-            'user_id' => $user->id,
+            'participant_type' => User::class,
+            'participant_id' => $user->id,
             'title' => 'Grouped Conversation',
             'created_at' => now(),
             'updated_at' => now(),
@@ -393,5 +401,49 @@ class ChatTest extends TestCase
             ->test(Chat::class)
             ->assertSee('Today')
             ->assertSee('Grouped Conversation');
+    }
+
+    public function test_a_user_cannot_open_another_users_conversation(): void
+    {
+        $id = $this->conversationOf(User::factory()->create());
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(Chat::class)
+            ->call('selectConversation', $id)
+            ->assertNotFound();
+    }
+
+    public function test_the_browser_cannot_change_the_conversation_id(): void
+    {
+        $id = $this->conversationOf(User::factory()->create());
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(Chat::class)
+            ->set('conversationId', $id);
+    }
+
+    public function test_html_in_a_reply_is_shown_as_text(): void
+    {
+        ChatAssistant::fake(['Hi <img src=x onerror="alert(1)"> [link](javascript:alert(1))']);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(Chat::class)
+            ->set('message', 'Hello')
+            ->call('sendMessage')
+            ->call('ask')
+            ->assertSeeHtml('&lt;img src=x')
+            ->assertDontSeeHtml('<img src=x')
+            ->assertDontSeeHtml('href="javascript:');
+    }
+
+    private function conversationOf(User $owner): string
+    {
+        ChatAssistant::fake(['Your invoice number is 4471.']);
+
+        ChatAssistant::make()->forUser($owner)->prompt('Where is my invoice?');
+
+        return $owner->conversations()->value('id');
     }
 }

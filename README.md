@@ -10,7 +10,7 @@ A ChatGPT-style chat interface built with the official [Laravel AI SDK](https://
 - **Conversation memory** — Full multi-turn conversation support using the SDK's `RemembersConversations` trait, persisted to the database
 - **Multi-provider support** — Works with OpenAI, Anthropic, Gemini, Groq, Cohere, and any other provider supported by the Laravel AI SDK — just swap an env variable
 - **Conversation sidebar** — Browse past conversations organized by date (Today, Yesterday, Previous 7 days, Previous 30 days, Older)
-- **Markdown rendering** — Assistant responses are rendered as rich markdown with syntax highlighting via marked.js
+- **Markdown rendering** — Replies render as markdown while they stream (marked.js, sanitized with DOMPurify) and after (`Str::markdown()` with raw HTML escaped)
 - **Copy to clipboard** — One-click copy button on assistant messages
 - **Responsive design** — Desktop sidebar with collapse toggle, mobile slide-out drawer
 - **Suggestion chips** — Pre-configured prompt suggestions shown on empty conversations
@@ -26,7 +26,7 @@ A ChatGPT-style chat interface built with the official [Laravel AI SDK](https://
 | Frontend reactivity | Livewire 4 |
 | Streaming | `wire:stream` (chunked transfer encoding) |
 | Conversation memory | `RemembersConversations` trait + SDK migrations |
-| Client-side markdown | marked.js |
+| Client-side markdown | marked.js + DOMPurify |
 | Styling | Tailwind CSS 3 |
 | Auth scaffolding | Laravel Breeze (Blade stack) |
 | JS interactivity | Alpine.js 3 |

@@ -146,7 +146,7 @@
                             @else
                                 <div class="pl-1 group" x-data="{ copied: false }">
                                     <div class="prose prose-stone max-w-none prose-p:text-[#141413] prose-p:leading-[1.65] prose-p:my-4 prose-headings:text-[#141413] prose-headings:font-semibold prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-strong:text-[#141413] prose-strong:font-semibold prose-pre:bg-[#1e1e1e] prose-pre:text-[#e0e0e0] prose-pre:rounded-xl prose-code:text-[#C6613F] prose-code:before:content-none prose-code:after:content-none prose-li:text-[#141413] prose-li:my-1 prose-ul:my-3 prose-ol:my-3 text-[#141413] text-base leading-[1.65]">
-                                        {!! \Illuminate\Support\Str::markdown($msg['content']) !!}
+                                        {!! \Illuminate\Support\Str::markdown($msg['content'], ['html_input' => 'escape', 'allow_unsafe_links' => false]) !!}
                                     </div>
                                     <div class="flex items-center gap-1 mt-2">
                                         <button
@@ -186,7 +186,8 @@
                     {{-- Streaming response --}}
                     <div wire:loading wire:target="ask" class="pl-1">
                         <div class="prose prose-stone max-w-none prose-p:text-[#141413] prose-p:leading-[1.65] prose-p:my-4 prose-headings:text-[#141413] prose-headings:font-semibold prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-strong:text-[#141413] prose-strong:font-semibold prose-pre:bg-[#1e1e1e] prose-pre:text-[#e0e0e0] prose-pre:rounded-xl prose-code:text-[#C6613F] prose-code:before:content-none prose-code:after:content-none prose-li:text-[#141413] prose-li:my-1 prose-ul:my-3 prose-ol:my-3 text-[#141413] text-base leading-[1.65]">
-                            <p id="stream-target" class="whitespace-pre-wrap break-words"></p>
+                            <span id="stream-target" class="hidden"></span>
+                            <div id="stream-rendered" class="break-words"></div>
                         </div>
                     </div>
                 </div>
@@ -246,7 +247,18 @@
     const chatMessages = document.getElementById('chat-messages');
 
     if (chatMessages) {
+        let parsed = '';
+
         const observer = new MutationObserver(() => {
+            const raw = document.getElementById('stream-target');
+            const rendered = document.getElementById('stream-rendered');
+
+            // The observer sees its own write to #stream-rendered, so only parse when the raw text changed.
+            if (raw && rendered && raw.textContent !== parsed) {
+                parsed = raw.textContent;
+                rendered.innerHTML = DOMPurify.sanitize(marked.parse(parsed));
+            }
+
             chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
         });
 

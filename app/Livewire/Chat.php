@@ -5,9 +5,9 @@ namespace App\Livewire;
 use App\Ai\Agents\ChatAssistant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
@@ -17,6 +17,7 @@ class Chat extends Component
 
     public array $messages = [];
 
+    #[Locked]
     public ?string $conversationId = null;
 
     public array $conversations = [];
@@ -54,13 +55,8 @@ class Chat extends Component
         $userMessage = end($this->messages)['content'];
 
         try {
-            $agent = ChatAssistant::make();
-
-            if ($this->conversationId) {
-                $agent->continue($this->conversationId, as: Auth::user());
-            } else {
-                $agent->forUser(Auth::user());
-            }
+            $agent = ChatAssistant::make()
+                ->continueOrStart($this->conversationId, as: Auth::user());
 
             $stream = $agent->stream($userMessage);
 
@@ -71,15 +67,13 @@ class Chat extends Component
                     $fullText .= $event->delta;
 
                     $this->stream(
-                        content: $event->delta,
+                        content: e($event->delta),
                         el: '#stream-target',
                     );
                 }
             }
 
-            if (! $this->conversationId && $agent->currentConversation()) {
-                $this->conversationId = $agent->currentConversation();
-            }
+            $this->conversationId = $agent->currentConversation();
 
             $this->messages[] = ['role' => 'assistant', 'content' => $fullText];
 
@@ -96,9 +90,8 @@ class Chat extends Component
 
     public function loadConversations(): void
     {
-        $this->conversations = DB::table('agent_conversations')
-            ->where('user_id', Auth::id())
-            ->orderByDesc('updated_at')
+        $this->conversations = Auth::user()->conversations()
+            ->latest('updated_at')
             ->get(['id', 'title', 'updated_at'])
             ->toArray();
     }
@@ -137,14 +130,15 @@ class Chat extends Component
 
     public function selectConversation(string $id): void
     {
-        $this->conversationId = $id;
+        $conversation = Auth::user()->conversations()->findOrFail($id);
 
-        $this->messages = DB::table('agent_conversation_messages')
-            ->where('conversation_id', $id)
-            ->orderBy('created_at')
+        $this->conversationId = $conversation->id;
+
+        $this->messages = $conversation->messages()
+            ->orderBy('id')
             ->get(['role', 'content'])
             ->map(fn ($m) => ['role' => $m->role, 'content' => $m->content])
-            ->toArray();
+            ->all();
     }
 
     public function newConversation(): void
